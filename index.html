@@ -1,0 +1,1715 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pairwise Prioritiser</title>
+  <style>
+    :root {
+      --bg: #f5f4ef;
+      --panel: #ffffff;
+      --ink: #20231f;
+      --muted: #62685f;
+      --line: #dcd8cf;
+      --accent: #2f6f73;
+      --accent-dark: #214f52;
+      --accent-soft: #dcebea;
+      --gold: #b8892d;
+      --red: #a54e3d;
+      --shadow: 0 18px 48px rgba(38, 42, 35, 0.11);
+      --radius: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--ink);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0)),
+        var(--bg);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+
+    button,
+    input,
+    textarea {
+      font: inherit;
+    }
+
+    button {
+      border: 0;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .shell {
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: clamp(1.65rem, 3vw, 2.45rem);
+      letter-spacing: 0;
+      line-height: 1.05;
+    }
+
+    .brand p {
+      margin: 9px 0 0;
+      color: var(--muted);
+      max-width: 680px;
+    }
+
+    .meta-note {
+      color: var(--muted);
+      font-size: 0.88rem;
+      white-space: nowrap;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+
+    .step-pill {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(255,255,255,0.62);
+      color: var(--muted);
+      min-width: 0;
+    }
+
+    .step-pill span:first-child {
+      display: grid;
+      place-items: center;
+      flex: 0 0 24px;
+      height: 24px;
+      border-radius: 999px;
+      background: #ece8df;
+      color: #4a5148;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .step-pill strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.92rem;
+    }
+
+    .step-pill.active {
+      border-color: rgba(47,111,115,0.45);
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+
+    .step-pill.active span:first-child {
+      background: var(--accent);
+      color: white;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .panel,
+    .side-panel,
+    .result-panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      box-shadow: var(--shadow);
+    }
+
+    .panel {
+      padding: clamp(20px, 3vw, 32px);
+      min-height: 500px;
+    }
+
+    .side-panel {
+      padding: 18px;
+      box-shadow: none;
+      background: rgba(255,255,255,0.72);
+    }
+
+    .screen {
+      display: none;
+    }
+
+    .screen.active {
+      display: block;
+    }
+
+    .screen h2 {
+      margin: 0 0 8px;
+      font-size: 1.35rem;
+      letter-spacing: 0;
+    }
+
+    .screen > p,
+    .helper {
+      margin: 0 0 22px;
+      color: var(--muted);
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 700;
+    }
+
+    input[type="text"],
+    textarea {
+      width: 100%;
+      min-height: 46px;
+      padding: 11px 12px;
+      border: 1px solid #cfcac0;
+      border-radius: var(--radius);
+      background: #fff;
+      color: var(--ink);
+    }
+
+    textarea {
+      min-height: 46px;
+      resize: vertical;
+    }
+
+    input[type="text"]:focus,
+    textarea:focus {
+      outline: 3px solid rgba(47,111,115,0.2);
+      border-color: var(--accent);
+    }
+
+    .field {
+      margin-bottom: 20px;
+    }
+
+    .criteria-list {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .criterion-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 42px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .option-list {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .option-row {
+      display: grid;
+      grid-template-columns: minmax(150px, 0.9fr) minmax(180px, 1.1fr) 42px;
+      gap: 8px;
+      align-items: start;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fbfaf7;
+    }
+
+    .icon-btn,
+    .small-btn {
+      display: inline-grid;
+      place-items: center;
+      min-height: 42px;
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .small-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 9px 12px;
+      font-weight: 700;
+    }
+
+    .icon-btn:hover,
+    .small-btn:hover {
+      border-color: #bdb6aa;
+      background: #faf9f6;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 28px;
+      flex-wrap: wrap;
+    }
+
+    .action-group {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .primary,
+    .secondary,
+    .text-btn {
+      min-height: 44px;
+      padding: 10px 16px;
+      border-radius: var(--radius);
+      font-weight: 800;
+    }
+
+    .primary {
+      background: var(--accent);
+      color: white;
+    }
+
+    .primary:hover {
+      background: var(--accent-dark);
+    }
+
+    .secondary {
+      border: 1px solid #bfb8aa;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    .secondary:hover {
+      background: #f9f7f2;
+    }
+
+    .text-btn {
+      background: transparent;
+      color: var(--accent-dark);
+      padding-inline: 6px;
+    }
+
+    .error {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-left: 4px solid var(--red);
+      background: #f8e9e4;
+      color: #6e3128;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+
+    .error.show {
+      display: block;
+    }
+
+    .comparison-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px;
+      background: #fbfaf7;
+    }
+
+    .compare-progress {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 14px;
+    }
+
+    .pair {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 12px;
+      align-items: stretch;
+      margin-bottom: 18px;
+    }
+
+    .choice {
+      width: 100%;
+      min-height: 92px;
+      padding: 14px;
+      border: 1px solid #cfcac0;
+      border-radius: var(--radius);
+      background: white;
+      color: var(--ink);
+      text-align: left;
+      font-weight: 800;
+    }
+
+    .choice:hover,
+    .choice.selected {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+    }
+
+    .versus {
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      font-weight: 900;
+    }
+
+    .strengths {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .strength {
+      min-height: 52px;
+      padding: 10px;
+      border: 1px solid #cfcac0;
+      border-radius: var(--radius);
+      background: #fff;
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .strength.selected {
+      border-color: var(--gold);
+      background: #f5ecd6;
+      color: #624710;
+    }
+
+    .side-panel h3 {
+      margin: 0 0 12px;
+      font-size: 1rem;
+    }
+
+    .side-panel ol {
+      margin: 0;
+      padding-left: 20px;
+      color: var(--muted);
+    }
+
+    .side-panel li + li {
+      margin-top: 8px;
+    }
+
+    .result-panel {
+      overflow: hidden;
+      box-shadow: none;
+    }
+
+    .result-header {
+      padding: 22px 24px 18px;
+      background: #20383a;
+      color: #fff;
+    }
+
+    .result-header p {
+      margin: 8px 0 0;
+      color: rgba(255,255,255,0.78);
+    }
+
+    .result-body {
+      padding: 22px 24px 24px;
+    }
+
+    .ranking {
+      display: grid;
+      gap: 13px;
+      margin: 0 0 22px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .rank-row {
+      display: grid;
+      grid-template-columns: 28px minmax(0, 1fr) 54px;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .rank-num {
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: #ece8df;
+      color: #4a5148;
+      font-weight: 900;
+      font-size: 0.84rem;
+    }
+
+    .bar-wrap {
+      min-width: 0;
+    }
+
+    .bar-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 5px;
+      font-weight: 800;
+    }
+
+    .bar-track {
+      height: 12px;
+      border-radius: 999px;
+      background: #ece8df;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      width: var(--bar);
+      border-radius: inherit;
+      background: var(--accent);
+    }
+
+    .weight {
+      text-align: right;
+      font-weight: 900;
+    }
+
+    .visual-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 18px;
+      align-items: center;
+      margin: 22px 0;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fbfaf7;
+    }
+
+    .signal {
+      width: 100%;
+      min-height: 210px;
+    }
+
+    .signal text {
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .insight-box,
+    .truth-note {
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+
+    .insight-box {
+      background: var(--accent-soft);
+      color: #1e484b;
+      font-weight: 700;
+    }
+
+    .truth-note {
+      margin-top: 12px;
+      border: 1px solid #d8c594;
+      background: #fbf5e5;
+      color: #604915;
+    }
+
+    .section-divider {
+      height: 1px;
+      margin: 24px 0;
+      background: var(--line);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+    }
+
+    .score-table {
+      width: 100%;
+      min-width: 720px;
+      border-collapse: collapse;
+    }
+
+    .score-table th,
+    .score-table td {
+      padding: 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .score-table th {
+      background: #fbfaf7;
+      color: #41483f;
+      font-size: 0.86rem;
+    }
+
+    .score-table tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .score-name {
+      min-width: 160px;
+      font-weight: 800;
+    }
+
+    .score-description {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 0.88rem;
+    }
+
+    .score-buttons {
+      display: grid;
+      grid-template-columns: repeat(5, 34px);
+      gap: 5px;
+    }
+
+    .score-button {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      border: 1px solid #cfcac0;
+      border-radius: 999px;
+      background: #fff;
+      color: var(--ink);
+      font-weight: 800;
+    }
+
+    .score-button.selected {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .scale-key {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin: 12px 0 18px;
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    .scale-key span {
+      padding: 8px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fbfaf7;
+    }
+
+    .decision-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .decision-check {
+      border: 1px solid #d8c594;
+      border-radius: var(--radius);
+      padding: 14px;
+      background: #fbf5e5;
+      color: #604915;
+      font-weight: 700;
+    }
+
+    .copy-status {
+      min-height: 22px;
+      color: var(--accent-dark);
+      font-weight: 800;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    @media (max-width: 860px) {
+      .topbar,
+      .layout,
+      .visual-grid,
+      .decision-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .meta-note {
+        white-space: normal;
+      }
+
+      .steps {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .layout {
+        display: block;
+      }
+
+      .side-panel {
+        margin-top: 14px;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .shell {
+        width: min(100% - 20px, 1120px);
+        padding-top: 18px;
+      }
+
+      .steps,
+      .pair,
+      .strengths,
+      .option-row,
+      .scale-key {
+        grid-template-columns: 1fr;
+      }
+
+      .versus {
+        min-height: 20px;
+      }
+
+      .panel {
+        padding: 18px;
+      }
+
+      .rank-row {
+        grid-template-columns: 28px minmax(0, 1fr);
+      }
+
+      .weight {
+        grid-column: 2;
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Pairwise Prioritiser</h1>
+        <p>A quiet facilitation tool for turning small-group comparisons into transparent criterion weights.</p>
+      </div>
+      <div class="meta-note">Local single-page app</div>
+    </header>
+
+    <nav class="steps" aria-label="Wizard progress">
+      <div class="step-pill active" data-step-pill="0"><span>1</span><strong>Question</strong></div>
+      <div class="step-pill" data-step-pill="1"><span>2</span><strong>Criteria</strong></div>
+      <div class="step-pill" data-step-pill="2"><span>3</span><strong>Compare</strong></div>
+      <div class="step-pill" data-step-pill="3"><span>4</span><strong>Results</strong></div>
+      <div class="step-pill" data-step-pill="4"><span>5</span><strong>Decision</strong></div>
+    </nav>
+
+    <div class="layout">
+      <section class="panel" aria-live="polite">
+        <div class="screen active" data-screen="0">
+          <h2>Frame the decision</h2>
+          <p>Write the question the group is trying to answer. Keep it specific enough that the criteria will have a clear job.</p>
+          <div class="field">
+            <label for="questionInput">Decision question</label>
+            <input id="questionInput" type="text" placeholder="Which criteria should guide our 2026 priorities?">
+            <div class="error" id="questionError">Enter a decision question before continuing.</div>
+          </div>
+          <div class="actions">
+            <button class="text-btn" id="resetFromQuestion" type="button">Start over</button>
+            <button class="primary" id="questionNext" type="button">Next</button>
+          </div>
+        </div>
+
+        <div class="screen" data-screen="1">
+          <h2>Enter criteria</h2>
+          <p>Add between 3 and 6 criteria. These should be the standards the group will use to judge options later.</p>
+          <div class="criteria-list" id="criteriaList"></div>
+          <button class="small-btn" id="addCriterion" type="button" title="Add another criterion">+ Add criterion</button>
+          <div class="error" id="criteriaError">Use 3 to 6 non-empty criteria before continuing.</div>
+          <div class="actions">
+            <button class="secondary" id="criteriaBack" type="button">Back</button>
+            <button class="primary" id="criteriaNext" type="button">Generate comparisons</button>
+          </div>
+        </div>
+
+        <div class="screen" data-screen="2">
+          <h2>Compare each pair</h2>
+          <p>For each pair, select the more important criterion and the strength of that preference.</p>
+          <div class="comparison-card">
+            <div class="compare-progress">
+              <span id="comparisonCount">Comparison 1 of 3</span>
+              <span id="comparisonRemaining">2 remaining</span>
+            </div>
+            <div class="pair">
+              <button class="choice" id="leftChoice" type="button"></button>
+              <div class="versus">or</div>
+              <button class="choice" id="rightChoice" type="button"></button>
+            </div>
+            <label>How strong is the preference?</label>
+            <div class="strengths" id="strengths">
+              <button class="strength" data-strength="2" type="button">Slightly</button>
+              <button class="strength" data-strength="3" type="button">Moderately</button>
+              <button class="strength" data-strength="5" type="button">Strongly</button>
+            </div>
+            <div class="error" id="comparisonError">Select a criterion and strength before moving on.</div>
+          </div>
+          <div class="actions">
+            <button class="secondary" id="comparisonBack" type="button">Back</button>
+            <div class="action-group">
+              <button class="secondary" id="previousComparison" type="button">Previous pair</button>
+              <button class="primary" id="nextComparison" type="button">Next pair</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="screen" data-screen="3">
+          <h2>Results</h2>
+          <p>Use the visual panel in discussion, copy the summary, or download a slide-ready SVG.</p>
+          <article class="result-panel" id="resultPanel">
+            <div class="result-header">
+              <h2 id="resultQuestion">Decision question</h2>
+              <p>Pairwise comparison weighting summary</p>
+            </div>
+            <div class="result-body">
+              <ol class="ranking" id="ranking"></ol>
+              <div class="visual-grid">
+                <div>
+                  <h3>Priority signal</h3>
+                  <p class="helper">Relative visual size reflects the calculated weight of each criterion.</p>
+                </div>
+                <svg class="signal" id="signalSvg" viewBox="0 0 420 240" role="img" aria-label="Priority signal diagram"></svg>
+              </div>
+              <div class="insight-box" id="interpretation"></div>
+              <div class="truth-note">These results are a facilitation aid. They make group judgments more visible, but they are not an objective truth machine.</div>
+            </div>
+          </article>
+          <div class="actions">
+            <button class="secondary" id="resultsBack" type="button">Back</button>
+            <div class="action-group">
+              <button class="secondary" id="copySummary" type="button">Copy summary</button>
+              <button class="secondary" id="copyVisual" type="button">Copy visual</button>
+              <button class="primary" id="downloadSvg" type="button">Download SVG</button>
+              <button class="primary" id="goToDecision" type="button">Evaluate options</button>
+            </div>
+          </div>
+          <div class="copy-status" id="copyStatus" aria-live="polite"></div>
+        </div>
+
+        <div class="screen" data-screen="4">
+          <h2>Evaluate options</h2>
+          <p>Enter possible options or topics, then score each one against the weighted criteria using a 1-5 fit scale.</p>
+
+          <div class="option-list" id="optionList"></div>
+          <button class="small-btn" id="addOption" type="button" title="Add another option">+ Add option</button>
+          <div class="error" id="optionError">Use 2 to 8 options with non-empty names before scoring.</div>
+
+          <div class="section-divider"></div>
+
+          <h3>Score options against criteria</h3>
+          <div class="scale-key" aria-label="Scoring scale">
+            <span><strong>1</strong> weak fit</span>
+            <span><strong>2</strong> partial fit</span>
+            <span><strong>3</strong> reasonable fit</span>
+            <span><strong>4</strong> strong fit</span>
+            <span><strong>5</strong> excellent fit</span>
+          </div>
+          <div class="table-wrap" id="scoreTableWrap"></div>
+
+          <div class="section-divider"></div>
+
+          <div class="decision-grid">
+            <article class="result-panel" id="decisionPanel">
+              <div class="result-header">
+                <h2 id="decisionQuestion">Decision question</h2>
+                <p>Weighted option scoring summary</p>
+              </div>
+              <div class="result-body">
+                <ol class="ranking" id="optionRanking"></ol>
+                <div class="insight-box" id="decisionInterpretation"></div>
+                <div class="truth-note">Decision check: use this ranking to focus discussion, not to replace judgment. Check whether the group accepts the criteria, weights, scores and any trade-offs before making a decision.</div>
+              </div>
+            </article>
+            <div class="decision-check">
+              Decision check: Are the top option's strengths aligned with the most important criteria, and are its weaker scores acceptable?
+            </div>
+          </div>
+
+          <div class="actions">
+            <button class="secondary" id="decisionBack" type="button">Back</button>
+            <div class="action-group">
+              <button class="secondary" id="copyDecisionSummary" type="button">Copy decision summary</button>
+              <button class="primary" id="downloadDecisionSvg" type="button">Download decision SVG</button>
+            </div>
+          </div>
+          <div class="copy-status" id="decisionCopyStatus" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <h3>Facilitation rhythm</h3>
+        <ol>
+          <li>Ask the group to clarify the question before comparing.</li>
+          <li>Keep criteria short enough to read aloud.</li>
+          <li>Treat close results as prompts for discussion, not decimal-point truth.</li>
+          <li>Pause on dominant criteria before using the weights for option scoring.</li>
+        </ol>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    const state = {
+      step: 0,
+      question: "",
+      criteria: ["Student impact", "Strategic alignment", "Feasibility"],
+      pairs: [],
+      comparisonIndex: 0,
+      answers: [],
+      options: [
+        { name: "Option A", description: "" },
+        { name: "Option B", description: "" }
+      ],
+      optionScores: {}
+    };
+
+    const screens = [...document.querySelectorAll("[data-screen]")];
+    const stepPills = [...document.querySelectorAll("[data-step-pill]")];
+    const questionInput = document.querySelector("#questionInput");
+    const questionError = document.querySelector("#questionError");
+    const criteriaList = document.querySelector("#criteriaList");
+    const criteriaError = document.querySelector("#criteriaError");
+    const addCriterionButton = document.querySelector("#addCriterion");
+    const leftChoice = document.querySelector("#leftChoice");
+    const rightChoice = document.querySelector("#rightChoice");
+    const strengthButtons = [...document.querySelectorAll(".strength")];
+    const comparisonError = document.querySelector("#comparisonError");
+    const comparisonCount = document.querySelector("#comparisonCount");
+    const comparisonRemaining = document.querySelector("#comparisonRemaining");
+    const previousComparison = document.querySelector("#previousComparison");
+    const nextComparison = document.querySelector("#nextComparison");
+    const resultQuestion = document.querySelector("#resultQuestion");
+    const ranking = document.querySelector("#ranking");
+    const interpretation = document.querySelector("#interpretation");
+    const signalSvg = document.querySelector("#signalSvg");
+    const copyStatus = document.querySelector("#copyStatus");
+    const optionList = document.querySelector("#optionList");
+    const optionError = document.querySelector("#optionError");
+    const addOptionButton = document.querySelector("#addOption");
+    const scoreTableWrap = document.querySelector("#scoreTableWrap");
+    const decisionQuestion = document.querySelector("#decisionQuestion");
+    const optionRanking = document.querySelector("#optionRanking");
+    const decisionInterpretation = document.querySelector("#decisionInterpretation");
+    const decisionCopyStatus = document.querySelector("#decisionCopyStatus");
+
+    function setStep(step) {
+      state.step = step;
+      screens.forEach((screen, index) => screen.classList.toggle("active", index === step));
+      stepPills.forEach((pill, index) => pill.classList.toggle("active", index === step));
+      if (step === 1) renderCriteria();
+      if (step === 2) renderComparison();
+      if (step === 3) renderResults();
+      if (step === 4) renderDecision();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function showError(element, shouldShow) {
+      element.classList.toggle("show", shouldShow);
+    }
+
+    function cleanCriteria() {
+      return state.criteria.map(item => item.trim()).filter(Boolean);
+    }
+
+    function renderCriteria() {
+      criteriaList.innerHTML = "";
+      state.criteria.forEach((criterion, index) => {
+        const row = document.createElement("div");
+        row.className = "criterion-row";
+
+        const input = document.createElement("input");
+        input.type = "text";
+        input.value = criterion;
+        input.placeholder = `Criterion ${index + 1}`;
+        input.setAttribute("aria-label", `Criterion ${index + 1}`);
+        input.addEventListener("input", () => {
+          state.criteria[index] = input.value;
+          showError(criteriaError, false);
+        });
+
+        const remove = document.createElement("button");
+        remove.className = "icon-btn";
+        remove.type = "button";
+        remove.title = "Remove criterion";
+        remove.setAttribute("aria-label", `Remove criterion ${index + 1}`);
+        remove.textContent = "x";
+        remove.disabled = state.criteria.length <= 3;
+        remove.addEventListener("click", () => {
+          state.criteria.splice(index, 1);
+          renderCriteria();
+        });
+
+        row.append(input, remove);
+        criteriaList.append(row);
+      });
+      addCriterionButton.disabled = state.criteria.length >= 6;
+    }
+
+    function buildPairs(criteria) {
+      const pairs = [];
+      for (let i = 0; i < criteria.length; i += 1) {
+        for (let j = i + 1; j < criteria.length; j += 1) {
+          pairs.push({ left: i, right: j });
+        }
+      }
+      return pairs;
+    }
+
+    function prepareComparisons() {
+      const criteria = cleanCriteria();
+      state.criteria = criteria;
+      state.pairs = buildPairs(criteria);
+      state.answers = state.pairs.map(() => ({ winner: null, strength: null }));
+      state.comparisonIndex = 0;
+      state.optionScores = {};
+    }
+
+    function currentAnswer() {
+      return state.answers[state.comparisonIndex];
+    }
+
+    function renderComparison() {
+      const pair = state.pairs[state.comparisonIndex];
+      const answer = currentAnswer();
+      const total = state.pairs.length;
+      const position = state.comparisonIndex + 1;
+
+      leftChoice.textContent = state.criteria[pair.left];
+      rightChoice.textContent = state.criteria[pair.right];
+      leftChoice.classList.toggle("selected", answer.winner === pair.left);
+      rightChoice.classList.toggle("selected", answer.winner === pair.right);
+
+      strengthButtons.forEach(button => {
+        button.classList.toggle("selected", Number(button.dataset.strength) === answer.strength);
+      });
+
+      comparisonCount.textContent = `Comparison ${position} of ${total}`;
+      comparisonRemaining.textContent = `${total - position} remaining`;
+      previousComparison.disabled = state.comparisonIndex === 0;
+      nextComparison.textContent = state.comparisonIndex === total - 1 ? "Show results" : "Next pair";
+      showError(comparisonError, false);
+    }
+
+    function chooseCriterion(side) {
+      const pair = state.pairs[state.comparisonIndex];
+      currentAnswer().winner = side === "left" ? pair.left : pair.right;
+      showError(comparisonError, false);
+      renderComparison();
+    }
+
+    function chooseStrength(value) {
+      currentAnswer().strength = value;
+      showError(comparisonError, false);
+      renderComparison();
+    }
+
+    function answerIsComplete(answer) {
+      return answer && answer.winner !== null && answer.strength !== null;
+    }
+
+    function goToNextComparison() {
+      if (!answerIsComplete(currentAnswer())) {
+        showError(comparisonError, true);
+        return;
+      }
+
+      if (state.comparisonIndex === state.pairs.length - 1) {
+        setStep(3);
+        return;
+      }
+
+      state.comparisonIndex += 1;
+      renderComparison();
+    }
+
+    function goToPreviousComparison() {
+      if (state.comparisonIndex > 0) {
+        state.comparisonIndex -= 1;
+        renderComparison();
+      }
+    }
+
+    function calculateWeights() {
+      const scores = state.criteria.map(() => 1);
+
+      state.answers.forEach((answer, index) => {
+        const pair = state.pairs[index];
+        const loser = answer.winner === pair.left ? pair.right : pair.left;
+
+        /*
+          This is an approximate, facilitation-friendly pairwise weighting
+          method inspired by AHP. It is not a full formal AHP implementation.
+          Each criterion starts with a base score of 1. For each comparison,
+          the selected criterion receives the chosen strength value, while
+          the other criterion receives the reciprocal. Scores are then
+          normalised so the final weights add to 100 percent.
+        */
+        scores[answer.winner] += answer.strength;
+        scores[loser] += 1 / answer.strength;
+      });
+
+      const total = scores.reduce((sum, score) => sum + score, 0);
+      return scores
+        .map((score, index) => ({
+          name: state.criteria[index],
+          index,
+          score,
+          weight: (score / total) * 100
+        }))
+        .sort((a, b) => b.weight - a.weight);
+    }
+
+    function getInterpretation(results) {
+      const top = results[0];
+      const second = results[1];
+      let concentration = "relatively balanced";
+      let prompt = "You may want to discuss whether the group sees any criteria as too close to call before using these weights.";
+
+      if (top.weight > 40) {
+        concentration = "strongly concentrated";
+        prompt = `You may want to discuss why ${top.name} dominated the comparisons, and whether the group is comfortable with that emphasis.`;
+      } else if (top.weight >= 30) {
+        concentration = "moderately concentrated";
+        prompt = `You may want to discuss whether ${top.name} should drive the next stage of option scoring as strongly as it currently does.`;
+      } else if (second && Math.abs(top.weight - second.weight) < 4) {
+        prompt = `You may want to discuss the near tie between ${top.name} and ${second.name} before treating the ranking as settled.`;
+      }
+
+      return `The comparisons currently place ${top.name} as the strongest criterion at ${top.weight.toFixed(1)}%. The weights are ${concentration}, suggesting the group's judgments ${concentration === "relatively balanced" ? "are spread across several criteria" : "lean toward one leading criterion"}. ${prompt}`;
+    }
+
+    function renderRanking(results) {
+      ranking.innerHTML = "";
+      results.forEach((item, index) => {
+        const row = document.createElement("li");
+        row.className = "rank-row";
+        row.innerHTML = `
+          <span class="rank-num">${index + 1}</span>
+          <div class="bar-wrap">
+            <div class="bar-label"><span>${escapeHtml(item.name)}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="--bar:${item.weight.toFixed(1)}%"></div></div>
+          </div>
+          <span class="weight">${item.weight.toFixed(1)}%</span>
+        `;
+        ranking.append(row);
+      });
+    }
+
+    function renderSignal(results) {
+      const colors = ["#2f6f73", "#b8892d", "#67746a", "#a54e3d", "#7b7f54", "#456b8a"];
+      const positions = [
+        [210, 92], [122, 156], [302, 158], [82, 72], [346, 76], [212, 188]
+      ];
+
+      signalSvg.innerHTML = "";
+      results.forEach((item, index) => {
+        const [x, y] = positions[index];
+        const radius = 22 + item.weight * 0.78;
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", x);
+        circle.setAttribute("cy", y);
+        circle.setAttribute("r", radius);
+        circle.setAttribute("fill", colors[index % colors.length]);
+        circle.setAttribute("opacity", index === 0 ? "0.96" : "0.78");
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", x);
+        label.setAttribute("y", y - 3);
+        label.setAttribute("fill", "#ffffff");
+        label.setAttribute("text-anchor", "middle");
+        label.setAttribute("font-size", "13");
+        label.setAttribute("font-weight", "800");
+        label.textContent = truncate(item.name, 15);
+
+        const pct = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        pct.setAttribute("x", x);
+        pct.setAttribute("y", y + 15);
+        pct.setAttribute("fill", "#ffffff");
+        pct.setAttribute("text-anchor", "middle");
+        pct.setAttribute("font-size", "12");
+        pct.setAttribute("font-weight", "700");
+        pct.textContent = `${item.weight.toFixed(1)}%`;
+
+        signalSvg.append(circle, label, pct);
+      });
+    }
+
+    function renderResults() {
+      const results = calculateWeights();
+      const insight = getInterpretation(results);
+      resultQuestion.textContent = state.question;
+      renderRanking(results);
+      renderSignal(results);
+      interpretation.textContent = insight;
+      copyStatus.textContent = "";
+    }
+
+    function validOptions() {
+      return state.options
+        .map((option, index) => ({ ...option, index, name: option.name.trim(), description: option.description.trim() }))
+        .filter(option => option.name);
+    }
+
+    function optionsAreValid() {
+      return state.options.length >= 2 && state.options.length <= 8 && state.options.every(option => option.name.trim());
+    }
+
+    function optionKey(optionIndex, criterionIndex) {
+      return `${optionIndex}:${criterionIndex}`;
+    }
+
+    function renderOptions() {
+      optionList.innerHTML = "";
+      state.options.forEach((option, index) => {
+        const row = document.createElement("div");
+        row.className = "option-row";
+
+        const name = document.createElement("input");
+        name.type = "text";
+        name.value = option.name;
+        name.placeholder = `Option ${index + 1}`;
+        name.setAttribute("aria-label", `Option ${index + 1} name`);
+        name.addEventListener("input", () => {
+          state.options[index].name = name.value;
+          showError(optionError, false);
+          renderScoringTable();
+          renderDecisionResults();
+        });
+
+        const description = document.createElement("textarea");
+        description.value = option.description;
+        description.placeholder = "Optional short description";
+        description.setAttribute("aria-label", `Option ${index + 1} description`);
+        description.addEventListener("input", () => {
+          state.options[index].description = description.value;
+          renderScoringTable();
+          renderDecisionResults();
+        });
+
+        const remove = document.createElement("button");
+        remove.className = "icon-btn";
+        remove.type = "button";
+        remove.title = "Remove option";
+        remove.setAttribute("aria-label", `Remove option ${index + 1}`);
+        remove.textContent = "x";
+        remove.disabled = state.options.length <= 2;
+        remove.addEventListener("click", () => {
+          state.options.splice(index, 1);
+          state.optionScores = {};
+          renderDecision();
+        });
+
+        row.append(name, description, remove);
+        optionList.append(row);
+      });
+      addOptionButton.disabled = state.options.length >= 8;
+    }
+
+    function pruneOptionScores() {
+      const nextScores = {};
+      state.options.forEach((option, optionIndex) => {
+        state.criteria.forEach((criterion, criterionIndex) => {
+          const key = optionKey(optionIndex, criterionIndex);
+          if (state.optionScores[key]) nextScores[key] = state.optionScores[key];
+        });
+      });
+      state.optionScores = nextScores;
+    }
+
+    function renderScoringTable() {
+      const options = validOptions();
+      const criteriaWeights = calculateWeights().sort((a, b) => a.index - b.index);
+
+      if (!optionsAreValid()) {
+        scoreTableWrap.innerHTML = `<div class="truth-note">Add 2 to 8 option names to begin scoring.</div>`;
+        return;
+      }
+
+      const headings = criteriaWeights.map(item => `
+        <th>${escapeHtml(item.name)}<br><span class="score-description">${item.weight.toFixed(1)}% weight</span></th>
+      `).join("");
+
+      const rows = options.map(option => {
+        const cells = criteriaWeights.map(criterion => {
+          const selected = state.optionScores[optionKey(option.index, criterion.index)];
+          const buttons = [1, 2, 3, 4, 5].map(value => `
+            <button class="score-button ${selected === value ? "selected" : ""}" type="button" data-option-index="${option.index}" data-criterion-index="${criterion.index}" data-score="${value}" aria-label="${escapeXml(option.name)} scores ${value} for ${escapeXml(criterion.name)}">${value}</button>
+          `).join("");
+          return `<td><div class="score-buttons">${buttons}</div></td>`;
+        }).join("");
+
+        return `
+          <tr>
+            <td class="score-name">${escapeHtml(option.name)}${option.description ? `<span class="score-description">${escapeHtml(option.description)}</span>` : ""}</td>
+            ${cells}
+          </tr>
+        `;
+      }).join("");
+
+      scoreTableWrap.innerHTML = `
+        <table class="score-table">
+          <thead>
+            <tr>
+              <th>Option</th>
+              ${headings}
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      `;
+
+      scoreTableWrap.querySelectorAll(".score-button").forEach(button => {
+        button.addEventListener("click", () => {
+          const optionIndex = Number(button.dataset.optionIndex);
+          const criterionIndex = Number(button.dataset.criterionIndex);
+          const score = Number(button.dataset.score);
+          state.optionScores[optionKey(optionIndex, criterionIndex)] = score;
+          showError(optionError, false);
+          renderScoringTable();
+          renderDecisionResults();
+        });
+      });
+    }
+
+    function calculateOptionResults() {
+      const options = validOptions();
+      const criteriaWeights = calculateWeights().sort((a, b) => a.index - b.index);
+
+      if (!optionsAreValid()) return [];
+
+      const allScoresPresent = options.every(option =>
+        criteriaWeights.every(criterion => state.optionScores[optionKey(option.index, criterion.index)])
+      );
+      if (!allScoresPresent) return [];
+
+      return options.map(option => {
+        const contributions = criteriaWeights.map(criterion => {
+          const score = state.optionScores[optionKey(option.index, criterion.index)];
+          const contribution = (score / 5) * criterion.weight;
+          return { criterion: criterion.name, criterionIndex: criterion.index, weight: criterion.weight, score, contribution };
+        });
+        const total = contributions.reduce((sum, item) => sum + item.contribution, 0);
+        return { ...option, total, contributions };
+      }).sort((a, b) => b.total - a.total);
+    }
+
+    function getDecisionInterpretation(optionResults) {
+      if (!optionResults.length) {
+        return "Complete all option scores to generate a weighted ranking and decision prompt.";
+      }
+
+      const top = optionResults[0];
+      const runnerUp = optionResults[1];
+      const strongestDrivers = top.contributions
+        .slice()
+        .sort((a, b) => b.contribution - a.contribution)
+        .slice(0, 2)
+        .map(item => `${item.criterion} (${item.score}/5)`);
+      const margin = runnerUp ? top.total - runnerUp.total : 0;
+      const marginText = runnerUp && margin < 5
+        ? `The margin over ${runnerUp.name} is narrow at ${margin.toFixed(1)} points, so the group may want to test the scores carefully.`
+        : runnerUp
+          ? `It leads ${runnerUp.name} by ${margin.toFixed(1)} weighted points.`
+          : "";
+
+      return `${top.name} currently ranks highest at ${top.total.toFixed(1)} out of 100 because it scores strongly against the most influential criteria, especially ${strongestDrivers.join(" and ")}. ${marginText} Before treating this as a decision, check whether the group accepts the scores and the trade-offs behind them.`;
+    }
+
+    function renderDecisionResults() {
+      const optionResults = calculateOptionResults();
+      decisionQuestion.textContent = state.question;
+      optionRanking.innerHTML = "";
+
+      if (!optionResults.length) {
+        optionRanking.innerHTML = `<li class="helper">Complete the scoring table to see ranked option scores.</li>`;
+        decisionInterpretation.textContent = getDecisionInterpretation(optionResults);
+        return;
+      }
+
+      optionResults.forEach((item, index) => {
+        const row = document.createElement("li");
+        row.className = "rank-row";
+        row.innerHTML = `
+          <span class="rank-num">${index + 1}</span>
+          <div class="bar-wrap">
+            <div class="bar-label"><span>${escapeHtml(item.name)}</span></div>
+            <div class="bar-track"><div class="bar-fill" style="--bar:${item.total.toFixed(1)}%"></div></div>
+          </div>
+          <span class="weight">${item.total.toFixed(1)}</span>
+        `;
+        optionRanking.append(row);
+      });
+
+      decisionInterpretation.textContent = getDecisionInterpretation(optionResults);
+    }
+
+    function renderDecision() {
+      renderOptions();
+      renderScoringTable();
+      renderDecisionResults();
+      decisionCopyStatus.textContent = "";
+    }
+
+    function getSummaryText() {
+      const results = calculateWeights();
+      const lines = [
+        "Pairwise Prioritiser",
+        "",
+        `Decision question: ${state.question}`,
+        "",
+        "Ranked criteria:"
+      ];
+
+      results.forEach((item, index) => {
+        lines.push(`${index + 1}. ${item.name}: ${item.weight.toFixed(1)}%`);
+      });
+
+      lines.push("", getInterpretation(results), "");
+      lines.push("These results are a facilitation aid. They make group judgments more visible, but they are not an objective truth machine.");
+      return lines.join("\n");
+    }
+
+    function getDecisionSummaryText() {
+      const criteriaResults = calculateWeights();
+      const optionResults = calculateOptionResults();
+      const lines = [
+        "Pairwise Prioritiser decision summary",
+        "",
+        `Decision question: ${state.question}`,
+        "",
+        "Criterion weights:"
+      ];
+
+      criteriaResults.forEach((item, index) => {
+        lines.push(`${index + 1}. ${item.name}: ${item.weight.toFixed(1)}%`);
+      });
+
+      lines.push("", "Ranked options:");
+      if (optionResults.length) {
+        optionResults.forEach((item, index) => {
+          lines.push(`${index + 1}. ${item.name}: ${item.total.toFixed(1)} / 100`);
+          if (item.description) lines.push(`   ${item.description}`);
+        });
+        lines.push("", getDecisionInterpretation(optionResults));
+      } else {
+        lines.push("Complete all option scores to generate a weighted ranking.");
+      }
+
+      lines.push("", "Decision check: use this ranking to focus discussion, not to replace judgment. Check whether the group accepts the criteria, weights, scores and trade-offs before making a decision.");
+      return lines.join("\n");
+    }
+
+    async function copySummary() {
+      try {
+        await navigator.clipboard.writeText(getSummaryText());
+        copyStatus.textContent = "Summary copied.";
+      } catch (error) {
+        copyStatus.textContent = "Copy was blocked by the browser. Select the results text manually instead.";
+      }
+    }
+
+    async function copyVisual() {
+      const results = calculateWeights();
+      const svg = buildExportSvg(results, getInterpretation(results));
+      try {
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/html": new Blob([svg], { type: "text/html" }),
+            "text/plain": new Blob([getSummaryText()], { type: "text/plain" })
+          })
+        ]);
+        copyStatus.textContent = "Slide-ready visual copied as rich content.";
+      } catch (error) {
+        await copySummary();
+        copyStatus.textContent = "Rich copy was blocked, so the plain summary was copied instead.";
+      }
+    }
+
+    function downloadSvg() {
+      const results = calculateWeights();
+      const svg = buildExportSvg(results, getInterpretation(results));
+      const blob = new Blob([svg], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "pairwise-prioritiser-results.svg";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      copyStatus.textContent = "SVG downloaded.";
+    }
+
+    async function copyDecisionSummary() {
+      const optionResults = calculateOptionResults();
+      if (!optionResults.length) {
+        showError(optionError, true);
+        decisionCopyStatus.textContent = "Complete all option scores before copying the decision summary.";
+        return;
+      }
+
+      try {
+        await navigator.clipboard.writeText(getDecisionSummaryText());
+        decisionCopyStatus.textContent = "Decision summary copied.";
+      } catch (error) {
+        decisionCopyStatus.textContent = "Copy was blocked by the browser. Select the decision text manually instead.";
+      }
+    }
+
+    function downloadDecisionSvg() {
+      const optionResults = calculateOptionResults();
+      if (!optionResults.length) {
+        showError(optionError, true);
+        decisionCopyStatus.textContent = "Complete all option scores before exporting the decision SVG.";
+        return;
+      }
+
+      const svg = buildDecisionExportSvg(optionResults, getDecisionInterpretation(optionResults));
+      const blob = new Blob([svg], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "pairwise-prioritiser-decision.svg";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      decisionCopyStatus.textContent = "Decision SVG downloaded.";
+    }
+
+    function buildExportSvg(results, insight) {
+      const rows = results.map((item, index) => {
+        const y = 210 + index * 54;
+        const barWidth = Math.max(24, item.weight * 5.2);
+        return `
+          <text x="64" y="${y}" font-size="18" font-weight="700" fill="#20231f">${index + 1}. ${escapeXml(item.name)}</text>
+          <rect x="64" y="${y + 12}" width="560" height="14" rx="7" fill="#ece8df"/>
+          <rect x="64" y="${y + 12}" width="${barWidth}" height="14" rx="7" fill="#2f6f73"/>
+          <text x="652" y="${y + 24}" font-size="18" font-weight="800" text-anchor="end" fill="#20231f">${item.weight.toFixed(1)}%</text>
+        `;
+      }).join("");
+
+      const signal = results.slice(0, 4).map((item, index) => {
+        const points = [[830, 220], [765, 330], [900, 332], [834, 420]][index];
+        const radius = 28 + item.weight * 0.72;
+        const color = ["#2f6f73", "#b8892d", "#67746a", "#a54e3d"][index];
+        return `
+          <circle cx="${points[0]}" cy="${points[1]}" r="${radius}" fill="${color}" opacity="${index === 0 ? 0.96 : 0.78}"/>
+          <text x="${points[0]}" y="${points[1] - 4}" font-size="15" font-weight="800" text-anchor="middle" fill="#ffffff">${escapeXml(truncate(item.name, 15))}</text>
+          <text x="${points[0]}" y="${points[1] + 16}" font-size="14" font-weight="700" text-anchor="middle" fill="#ffffff">${item.weight.toFixed(1)}%</text>
+        `;
+      }).join("");
+
+      return `
+        <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="720" viewBox="0 0 1120 720">
+          <rect width="1120" height="720" fill="#f5f4ef"/>
+          <rect x="40" y="40" width="1040" height="640" rx="8" fill="#ffffff" stroke="#dcd8cf"/>
+          <rect x="40" y="40" width="1040" height="118" rx="8" fill="#20383a"/>
+          <text x="64" y="92" font-size="30" font-weight="800" fill="#ffffff">Pairwise Prioritiser</text>
+          <text x="64" y="128" font-size="19" fill="#dcebea">${escapeXml(state.question)}</text>
+          <text x="64" y="184" font-size="18" font-weight="800" fill="#62685f">Ranked criteria</text>
+          ${rows}
+          <text x="730" y="184" font-size="18" font-weight="800" fill="#62685f">Priority signal</text>
+          ${signal}
+          <rect x="64" y="560" width="992" height="68" rx="8" fill="#dcebea"/>
+          <text x="86" y="590" font-size="17" font-weight="700" fill="#1e484b">${escapeXml(wrapSvgLine(insight, 118, 0))}</text>
+          <text x="86" y="615" font-size="17" font-weight="700" fill="#1e484b">${escapeXml(wrapSvgLine(insight, 118, 1))}</text>
+          <text x="64" y="660" font-size="15" fill="#604915">Facilitation aid only: visible group judgments, not an objective truth machine.</text>
+        </svg>
+      `.trim();
+    }
+
+    function buildDecisionExportSvg(optionResults, insight) {
+      const rows = optionResults.map((item, index) => {
+        const y = 204 + index * 40;
+        const barWidth = Math.max(20, item.total * 6.4);
+        return `
+          <text x="64" y="${y}" font-size="16" font-weight="700" fill="#20231f">${index + 1}. ${escapeXml(truncate(item.name, 42))}</text>
+          <rect x="64" y="${y + 11}" width="680" height="12" rx="6" fill="#ece8df"/>
+          <rect x="64" y="${y + 11}" width="${barWidth}" height="12" rx="6" fill="#2f6f73"/>
+          <text x="788" y="${y + 22}" font-size="16" font-weight="800" text-anchor="end" fill="#20231f">${item.total.toFixed(1)}</text>
+        `;
+      }).join("");
+
+      const top = optionResults[0];
+      const drivers = top.contributions
+        .slice()
+        .sort((a, b) => b.contribution - a.contribution)
+        .slice(0, 4)
+        .map((item, index) => {
+          const y = 238 + index * 44;
+          return `
+            <text x="850" y="${y}" font-size="16" font-weight="700" fill="#20231f">${escapeXml(truncate(item.criterion, 22))}</text>
+            <text x="850" y="${y + 22}" font-size="14" fill="#62685f">Score ${item.score}/5, weight ${item.weight.toFixed(1)}%</text>
+          `;
+        }).join("");
+
+      return `
+        <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="720" viewBox="0 0 1120 720">
+          <rect width="1120" height="720" fill="#f5f4ef"/>
+          <rect x="40" y="40" width="1040" height="640" rx="8" fill="#ffffff" stroke="#dcd8cf"/>
+          <rect x="40" y="40" width="1040" height="118" rx="8" fill="#20383a"/>
+          <text x="64" y="92" font-size="30" font-weight="800" fill="#ffffff">Pairwise Prioritiser</text>
+          <text x="64" y="128" font-size="19" fill="#dcebea">${escapeXml(state.question)}</text>
+          <text x="64" y="184" font-size="18" font-weight="800" fill="#62685f">Ranked options</text>
+          ${rows}
+          <text x="850" y="184" font-size="18" font-weight="800" fill="#62685f">Top-option drivers</text>
+          ${drivers}
+          <rect x="64" y="560" width="992" height="68" rx="8" fill="#dcebea"/>
+          <text x="86" y="590" font-size="17" font-weight="700" fill="#1e484b">${escapeXml(wrapSvgLine(insight, 118, 0))}</text>
+          <text x="86" y="615" font-size="17" font-weight="700" fill="#1e484b">${escapeXml(wrapSvgLine(insight, 118, 1))}</text>
+          <text x="64" y="660" font-size="15" fill="#604915">Decision check: facilitation aid only. Review criteria, weights, scores and trade-offs before deciding.</text>
+        </svg>
+      `.trim();
+    }
+
+    function wrapSvgLine(text, maxLength, lineIndex) {
+      const words = text.split(" ");
+      const lines = [""];
+      words.forEach(word => {
+        const current = lines[lines.length - 1];
+        if ((current + " " + word).trim().length > maxLength) {
+          lines.push(word);
+        } else {
+          lines[lines.length - 1] = (current + " " + word).trim();
+        }
+      });
+      return lines[lineIndex] || "";
+    }
+
+    function truncate(text, length) {
+      return text.length > length ? `${text.slice(0, length - 1)}...` : text;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    function escapeXml(text) {
+      return text
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function resetApp() {
+      state.step = 0;
+      state.question = "";
+      state.criteria = ["Student impact", "Strategic alignment", "Feasibility"];
+      state.pairs = [];
+      state.comparisonIndex = 0;
+      state.answers = [];
+      state.options = [
+        { name: "Option A", description: "" },
+        { name: "Option B", description: "" }
+      ];
+      state.optionScores = {};
+      questionInput.value = "";
+      showError(questionError, false);
+      showError(criteriaError, false);
+      showError(comparisonError, false);
+      showError(optionError, false);
+      setStep(0);
+    }
+
+    document.querySelector("#questionNext").addEventListener("click", () => {
+      const value = questionInput.value.trim();
+      if (!value) {
+        showError(questionError, true);
+        return;
+      }
+      state.question = value;
+      setStep(1);
+    });
+
+    document.querySelector("#criteriaBack").addEventListener("click", () => setStep(0));
+    document.querySelector("#comparisonBack").addEventListener("click", () => setStep(1));
+    document.querySelector("#resultsBack").addEventListener("click", () => setStep(2));
+    document.querySelector("#goToDecision").addEventListener("click", () => setStep(4));
+    document.querySelector("#decisionBack").addEventListener("click", () => setStep(3));
+    document.querySelector("#resetFromQuestion").addEventListener("click", resetApp);
+
+    addCriterionButton.addEventListener("click", () => {
+      if (state.criteria.length < 6) {
+        state.criteria.push("");
+        renderCriteria();
+      }
+    });
+
+    addOptionButton.addEventListener("click", () => {
+      if (state.options.length < 8) {
+        state.options.push({ name: "", description: "" });
+        renderDecision();
+      }
+    });
+
+    document.querySelector("#criteriaNext").addEventListener("click", () => {
+      const criteria = cleanCriteria();
+      const hasEmptyVisibleField = state.criteria.some(item => !item.trim());
+      if (criteria.length < 3 || criteria.length > 6 || hasEmptyVisibleField) {
+        showError(criteriaError, true);
+        return;
+      }
+      prepareComparisons();
+      setStep(2);
+    });
+
+    leftChoice.addEventListener("click", () => chooseCriterion("left"));
+    rightChoice.addEventListener("click", () => chooseCriterion("right"));
+    strengthButtons.forEach(button => {
+      button.addEventListener("click", () => chooseStrength(Number(button.dataset.strength)));
+    });
+    previousComparison.addEventListener("click", goToPreviousComparison);
+    nextComparison.addEventListener("click", goToNextComparison);
+    document.querySelector("#copySummary").addEventListener("click", copySummary);
+    document.querySelector("#copyVisual").addEventListener("click", copyVisual);
+    document.querySelector("#downloadSvg").addEventListener("click", downloadSvg);
+    document.querySelector("#copyDecisionSummary").addEventListener("click", copyDecisionSummary);
+    document.querySelector("#downloadDecisionSvg").addEventListener("click", downloadDecisionSvg);
+
+    renderCriteria();
+  </script>
+</body>
+</html>
